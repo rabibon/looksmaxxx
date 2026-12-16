@@ -10,9 +10,10 @@ export interface Captured {
   front: HTMLCanvasElement;
   profile: HTMLCanvasElement | null;
   manual: boolean; // фото загружено из галереи, условия не проверялись
+  turns?: HTMLCanvasElement[]; // кадры с поворотом (поиск ракурса)
 }
 
-type Step = "checklist" | "front" | "profile";
+type Step = "checklist" | "front" | "profile" | "turn1" | "turn2";
 
 const CHECKLIST = [
   "Прошло 1–2 часа после сна",
@@ -22,9 +23,18 @@ const CHECKLIST = [
   "Нейтральное лицо, без улыбки",
 ];
 
-export function Scan({ onCancel, onCaptured }: { onCancel: () => void; onCaptured: (c: Captured) => void }) {
+export function Scan({
+  onCancel,
+  onCaptured,
+  mode = "full",
+}: {
+  onCancel: () => void;
+  onCaptured: (c: Captured) => void;
+  mode?: "full" | "daily" | "angles";
+}) {
   const [step, setStep] = useState<Step>("checklist");
   const [front, setFront] = useState<HTMLCanvasElement | null>(null);
+  const [turn1, setTurn1] = useState<{ c: HTMLCanvasElement; yaw: number } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const onFile = async (f?: File | null) => {
@@ -49,7 +59,7 @@ export function Scan({ onCancel, onCaptured }: { onCancel: () => void; onCapture
               <button onClick={onCancel} className="mono text-[12px] text-steel">
                 ← НАЗАД
               </button>
-              <Mono>ПЕРЕД СЪЁМКОЙ</Mono>
+              <Mono>{mode === "daily" ? "ФОТО ДНЯ" : mode === "angles" ? "ПОИСК РАКУРСА" : "ПЕРЕД СЪЁМКОЙ"}</Mono>
             </div>
             <h1 className="display text-[56px] mt-10">ОДИНАКОВЫЕ<br />УСЛОВИЯ</h1>
             <p className="text-steel text-[14px] mt-4 leading-snug">
@@ -91,8 +101,33 @@ export function Scan({ onCancel, onCaptured }: { onCancel: () => void; onCapture
             onBack={() => setStep("checklist")}
             onShot={(c) => {
               setFront(c);
-              setStep("profile");
+              if (mode === "daily") onCaptured({ front: c, profile: null, manual: false });
+              else setStep(mode === "angles" ? "turn1" : "profile");
             }}
+          />
+        )}
+
+        {step === "turn1" && front && (
+          <Camera
+            key="turn1"
+            kind="turn"
+            label="01 / ПОВОРОТ ~15°"
+            onBack={() => setStep("front")}
+            onShot={(c, yaw) => {
+              setTurn1({ c, yaw: yaw ?? 0 });
+              setStep("turn2");
+            }}
+          />
+        )}
+
+        {step === "turn2" && front && turn1 && (
+          <Camera
+            key="turn2"
+            kind="turn"
+            label="02 / В ДРУГУЮ СТОРОНУ"
+            oppositeOf={turn1.yaw}
+            onBack={() => setStep("turn1")}
+            onShot={(c) => onCaptured({ front, profile: null, manual: false, turns: [turn1.c, c] })}
           />
         )}
 
@@ -122,11 +157,15 @@ function Camera({
   onBack,
   onShot,
   onSkip,
+  label,
+  oppositeOf,
 }: {
-  kind: "front" | "profile";
+  kind: "front" | "profile" | "turn";
   onBack: () => void;
-  onShot: (c: HTMLCanvasElement) => void;
+  onShot: (c: HTMLCanvasElement, yaw?: number) => void;
   onSkip?: () => void;
+  label?: string;
+  oppositeOf?: number;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
@@ -139,7 +178,11 @@ function Camera({
   const wasOk = useRef(false);
   const shotDone = useRef(false);
 
-  const profileOk = Math.abs(yaw) > 35;
+  const turnOk =
+    Math.abs(yaw) >= 10 && Math.abs(yaw) <= 25 && (oppositeOf == null || Math.sign(yaw) !== Math.sign(oppositeOf));
+  const profileOk = kind === "turn" ? turnOk : Math.abs(yaw) > 35;
+  const yawRef = useRef(0);
+  yawRef.current = yaw;
   const onShotRef = useRef(onShot);
   onShotRef.current = onShot;
 
@@ -150,7 +193,7 @@ function Camera({
     haptic("heavy");
     setFlash(true);
     const c = frameToCanvas(v);
-    setTimeout(() => onShotRef.current(c), 180);
+    setTimeout(() => onShotRef.current(c, yawRef.current), 180);
   }, []);
 
   useEffect(() => {
@@ -304,7 +347,7 @@ function Camera({
         <button onClick={onBack} className="mono text-[12px] text-bone/80 py-2">
           ← НАЗАД
         </button>
-        <Mono className="text-bone/80">{kind === "front" ? "01 / АНФАС" : "02 / ПРОФИЛЬ"}</Mono>
+        <Mono className="text-bone/80">{label ?? (kind === "front" ? "01 / АНФАС" : "02 / ПРОФИЛЬ")}</Mono>
       </div>
 
       {/* подсказка */}
@@ -312,7 +355,7 @@ function Camera({
         <AnimatePresence mode="wait">
           <motion.div
             key={
-              status !== "ready" ? status : kind === "profile" ? String(profileOk) : cond?.allOk ? "ok" : firstBad ?? "wait"
+              status !== "ready" ? status : kind !== "front" ? String(profileOk) : cond?.allOk ? "ok" : firstBad ?? "wait"
             }
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
@@ -325,8 +368,8 @@ function Camera({
             {status === "error" && <span className="text-blood">КАМЕРА НЕДОСТУПНА</span>}
             {status === "model" && <span className="text-blood">СКАНЕР НЕ ЗАГРУЗИЛСЯ — ПРОВЕРЬ ИНТЕРНЕТ</span>}
             {status === "ready" &&
-              (kind === "profile" ? (
-                profileOk ? <span className="text-blood">ОК — СНИМАЙ</span> : "ПОВЕРНИ ГОЛОВУ В ПРОФИЛЬ"
+              (kind !== "front" ? (
+                profileOk ? <span className="text-blood">ОК — СНИМАЙ</span> : kind === "turn" ? "ПОВЕРНИ ГОЛОВУ НА ~15°" : "ПОВЕРНИ ГОЛОВУ В ПРОФИЛЬ"
               ) : cond?.allOk ? (
                 <span className="text-blood">ДЕРЖИ — {countdown ?? 1}</span>
               ) : (
@@ -363,7 +406,7 @@ function Camera({
         ) : (
           <div className="flex justify-between mb-4">
             <Mono>YAW {Math.abs(yaw).toFixed(0)}°</Mono>
-            <Mono>НУЖНО &gt; 35°</Mono>
+            <Mono>{kind === "turn" ? "НУЖНО 10–25°" : "НУЖНО > 35°"}</Mono>
           </div>
         )}
 
@@ -385,11 +428,11 @@ function Camera({
               <p className="mono text-[10px] text-steel leading-relaxed">
                 ЗАТВОР ВКЛЮЧИТСЯ, КОГДА ВСЕ ИНДИКАТОРЫ OK. СНИМОК — АВТОМАТИЧЕСКИ.
               </p>
-            ) : (
+            ) : onSkip ? (
               <Button variant="ghost" onClick={onSkip} className="!text-[18px] !py-3">
                 ПРОПУСТИТЬ ПРОФИЛЬ
               </Button>
-            )}
+            ) : null}
           </div>
         </div>
       </div>

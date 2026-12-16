@@ -6,7 +6,8 @@ import { computeMetrics, detectImage } from "../lib/face";
 import { haptic } from "../lib/haptics";
 import { canvasToBase64, canvasToBlob } from "../lib/image";
 import { localAnalysis } from "../lib/localScore";
-import { saveScan } from "../lib/db";
+import { getScans, saveScan } from "../lib/db";
+import { ACHIEVEMENTS, addXp, checkAchievements } from "../lib/store";
 import type { FaceMetrics, ScanRecord } from "../lib/types";
 import type { Captured } from "./Scan";
 
@@ -32,10 +33,14 @@ export function Analyzing({
   captured,
   onDone,
   onRetake,
+  mode = "full",
+  outOfWindow = false,
 }: {
   captured: Captured;
   onDone: (id: string) => void;
   onRetake: () => void;
+  mode?: "full" | "daily";
+  outOfWindow?: boolean;
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: "working" });
   const [statusIdx, setStatusIdx] = useState(0);
@@ -92,7 +97,7 @@ export function Analyzing({
       try {
         const result = await analyzeFace(
           {
-            mode: "full",
+            mode,
             front: canvasToBase64(captured.front),
             profile: captured.profile ? canvasToBase64(captured.profile) : undefined,
             metrics,
@@ -101,7 +106,7 @@ export function Analyzing({
         );
         await wait();
         if (!alive) return;
-        const id = await persist(captured, metrics, result, "ai");
+        const id = await persist(captured, metrics, result, "ai", mode, outOfWindow);
         setProgress(100);
         haptic("heavy");
         onDone(id);
@@ -122,7 +127,7 @@ export function Analyzing({
 
   const useLocal = async () => {
     if (phase.kind !== "aierror") return;
-    const id = await persist(captured, phase.metrics, localAnalysis(phase.metrics), "local");
+    const id = await persist(captured, phase.metrics, localAnalysis(phase.metrics), "local", mode, outOfWindow);
     onDone(id);
   };
 
@@ -204,22 +209,61 @@ export function Analyzing({
   );
 }
 
+export function toast(text: string) {
+  window.dispatchEvent(new CustomEvent("lm-toast", { detail: text }));
+}
+
 async function persist(
   captured: Captured,
   metrics: FaceMetrics,
   result: ScanRecord["result"],
   source: ScanRecord["source"],
+  mode: "full" | "daily",
+  outOfWindow: boolean,
 ) {
   const id = crypto.randomUUID?.() ?? String(Date.now());
+  // в daily-режиме ИИ не возвращает потенциал — дополняем пустыми полями
+  const r: any = result;
+  result = {
+    ...r,
+    potential: r.potential ?? r.overall,
+    potentialTimeline: r.potentialTimeline ?? [],
+    potentialSummary: r.potentialSummary ?? "",
+    topStrengths: r.topStrengths ?? [],
+    topWeaknesses: r.topWeaknesses ?? [],
+    quickWins: r.quickWins ?? [],
+    categories: (r.categories ?? []).map((c: any) => ({
+      ...c,
+      observations: c.observations ?? [],
+      howToImprove: c.howToImprove ?? [],
+      changeable: c.changeable ?? true,
+      potential: c.potential ?? c.score,
+    })),
+  };
+  // одно засчитываемое фото дня: повторное ежедневное фото в тот же день заменяет прошлое
+  if (mode === "daily") {
+    const today = new Date().toDateString();
+    const prev = (await getScans()).find((s) => s.mode === "daily" && new Date(s.createdAt).toDateString() === today);
+    if (prev) {
+      const { deleteScan } = await import("../lib/db");
+      await deleteScan(prev.id);
+    }
+  }
   await saveScan({
     id,
     createdAt: Date.now(),
-    mode: "full",
+    mode,
+    outOfWindow,
     front: await canvasToBlob(captured.front),
     profile: captured.profile ? await canvasToBlob(captured.profile) : undefined,
     metrics,
     result,
     source,
   });
+  const rankUp = addXp(mode === "full" ? 50 : 20);
+  if (rankUp) toast(`НОВЫЙ РАНГ: ${rankUp}`);
+  for (const a of checkAchievements(await getScans())) {
+    toast(`АЧИВКА: ${ACHIEVEMENTS.find((x) => x.id === a)?.title ?? a}`);
+  }
   return id;
 }

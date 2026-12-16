@@ -1,7 +1,10 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useMemo, useState } from "react";
 import { Brackets, Card, EASE, Mono, ScoreBar, ScoreBig, SectionTitle } from "../components/ui";
-import { getScan } from "../lib/db";
+import { getScan, getScans } from "../lib/db";
+import { computeStreak, getState } from "../lib/store";
+import { makeStoryCard, shareFile } from "../lib/timelapse";
+import { Button } from "../components/ui";
 import { CATEGORY_LABELS, type ScanRecord } from "../lib/types";
 
 export function Results({ id, onBack, fresh }: { id: string; onBack: () => void; fresh?: boolean }) {
@@ -52,6 +55,20 @@ export function Results({ id, onBack, fresh }: { id: string; onBack: () => void;
           </Card>
         )}
 
+        <div className="mt-4">
+          <Button
+            variant="ghost"
+            onClick={async () => {
+              const streak = computeStreak(await getScans()).current;
+              const blob = await makeStoryCard(scan, { streak, shape: getState().faceshape?.shape });
+              await shareFile(blob, "looksmax-story.png");
+            }}
+          >
+            ПОДЕЛИТЬСЯ В СТОРИС
+          </Button>
+        </div>
+
+        {r.potentialTimeline.length > 0 && (<>
         {/* потенциал */}
         <SectionTitle right={<Mono>ПРОГНОЗ</Mono>}>ТВОЙ ПОТЕНЦИАЛ</SectionTitle>
         <PotentialScale current={r.overall} potential={r.potential} steps={r.potentialTimeline} />
@@ -77,6 +94,8 @@ export function Results({ id, onBack, fresh }: { id: string; onBack: () => void;
             </Card>
           ))}
         </div>
+
+        </>)}
 
         {/* категории */}
         <SectionTitle right={<Mono>{r.categories.length} ЗОН</Mono>}>ЗОНЫ ЛИЦА</SectionTitle>
