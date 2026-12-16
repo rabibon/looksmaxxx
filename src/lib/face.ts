@@ -206,6 +206,10 @@ export function computeMetrics(
     chinToJaw: chinW / jawW,
     gonialAngle,
     pose: poseFromResult(res),
+    eyes: {
+      r: { x: lms[LM.irisR].x, y: lms[LM.irisR].y },
+      l: { x: lms[LM.irisL].x, y: lms[LM.irisL].y },
+    },
   };
 }
 

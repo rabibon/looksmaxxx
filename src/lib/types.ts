@@ -23,6 +23,7 @@ export interface FaceMetrics {
   chinToJaw: number; // ширина подбородка / ширина челюсти
   gonialAngle: number | null; // ° по профилю, если есть кадр
   pose: { yaw: number; pitch: number; roll: number };
+  eyes?: { r: { x: number; y: number }; l: { x: number; y: number } }; // нормализованные центры зрачков
 }
 
 export interface TimelineStep {
@@ -55,6 +56,10 @@ export interface AnalysisResult {
   quickWins: string[];
 }
 
+export interface DailyFlags {
+  outOfWindow: boolean;
+}
+
 export interface AnalyzeRequest {
   mode: "full" | "daily";
   front: string; // base64 JPEG без префикса data:
@@ -71,6 +76,7 @@ export interface ScanRecord {
   metrics: FaceMetrics;
   result: AnalysisResult;
   source: "ai" | "local"; // local = фолбэк по метрикам без ИИ
+  outOfWindow?: boolean; // снято вне рекомендованного окна
 }
 
 export const CATEGORY_LABELS: Record<CategoryId, string> = {
