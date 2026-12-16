@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #000000;
+  --color-graphite: #0e0e0e;
+  --color-graphite-2: #1a1a1a;
+  --color-line: #2a2a2a;
+  --color-bone: #ededE6;
+  --color-steel: #6b6b6b;
+  --color-blood: #e10600;
+
+  --font-display: "Oswald", "Impact", "Arial Narrow", sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --radius-xs: 2px;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background: #000;
+  color: var(--color-bone);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+body {
+  margin: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Плёночное зерно поверх всего экрана */
+.grain {
+  pointer-events: none;
+  position: fixed;
+  inset: -50%;
+  z-index: 100;
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  animation: grain 0.6s steps(4) infinite;
+}
+@keyframes grain {
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(-3%, 2%); }
+  50% { transform: translate(2%, -3%); }
+  75% { transform: translate(-2%, -1%); }
+  100% { transform: translate(0, 0); }
+}
+
+.display {
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: -0.005em;
+  line-height: 1;
+}
+.mono {
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+}
+
+.safe-top { padding-top: max(env(safe-area-inset-top), 12px); }
+.safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 10px); }
+
+/* Ч/б фото лица: высокий контраст, холодная тень */
+.photo-bw {
+  filter: grayscale(1) contrast(1.35) brightness(0.95);
+}
+.photo-cold {
+  position: relative;
+}
+.photo-cold::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(20, 30, 45, 0) 40%, rgba(10, 16, 28, 0.55) 100%);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+/* Глитч для выдачи результата */
+.glitch {
+  position: relative;
+}
+.glitch-run::before,
+.glitch-run::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.glitch-run::before {
+  color: var(--color-bone);
+  transform: translate(-3px, 0);
+  clip-path: inset(10% 0 60% 0);
+  animation: glitch-a 0.35s steps(2) 2;
+}
+.glitch-run::after {
+  color: var(--color-blood);
+  transform: translate(3px, 0);
+  clip-path: inset(55% 0 15% 0);
+  animation: glitch-b 0.35s steps(2) 2;
+}
+@keyframes glitch-a {
+  0% { clip-path: inset(10% 0 60% 0); transform: translate(-4px, 0); }
+  50% { clip-path: inset(40% 0 30% 0); transform: translate(3px, 0); }
+  100% { clip-path: inset(100% 0 0 0); transform: translate(0, 0); }
+}
+@keyframes glitch-b {
+  0% { clip-path: inset(55% 0 15% 0); transform: translate(4px, 0); }
+  50% { clip-path: inset(20% 0 60% 0); transform: translate(-3px, 0); }
+  100% { clip-path: inset(100% 0 0 0); transform: translate(0, 0); }
+}
+
+/* Сканирующая линия */
+@keyframes scanline {
+  0% { top: 0%; }
+  100% { top: 100%; }
+}
+.scanline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--color-blood);
+  box-shadow: 0 0 12px 2px rgba(225, 6, 0, 0.6);
+  animation: scanline 1.6s ease-in-out infinite alternate;
+}
+
+button { cursor: pointer; }
+input[type="time"] { color-scheme: dark; }
+::-webkit-scrollbar { display: none; }
